@@ -1,6 +1,6 @@
 import type { PingNetwork, PingRow } from '../types'
 
-export type LatencyTone = 'green' | 'yellow' | 'orange' | 'red' | 'unknown'
+export type LatencyTone = 'green' | 'lime' | 'orange' | 'red' | 'unknown'
 export type BucketLatencyState = 'empty' | 'timeout' | 'partial-timeout' | 'ok'
 
 export interface LatencyTierInfo {
@@ -12,13 +12,13 @@ export interface LatencyTierInfo {
 
 export const LATENCY_TIERS: readonly LatencyTierInfo[] = [
   { tone: 'green', rank: 0, label: '低延迟', range: '0–90 ms' },
-  { tone: 'yellow', rank: 1, label: '延迟偏高', range: '91–180 ms' },
+  { tone: 'lime', rank: 1, label: '延迟偏高', range: '91–180 ms' },
   { tone: 'orange', rank: 2, label: '高延迟', range: '181–260 ms' },
   { tone: 'red', rank: 3, label: '很高延迟/超时', range: '≥261 ms' },
   { tone: 'unknown', rank: -1, label: '暂无采样', range: '—' },
 ]
 
-export const LATENCY_LEGEND_TEXT = '延迟分档：绿 0–90 ms（低延迟）· 黄 91–180 ms（延迟偏高）· 橙 181–260 ms（高延迟）· 红 ≥261 ms 或超时 · 灰 无有效采样'
+export const LATENCY_LEGEND_TEXT = '延迟分档：深绿 0–90 ms（低延迟）· 浅绿 91–180 ms（延迟偏高）· 橙 181–260 ms（高延迟）· 红 ≥261 ms 或超时 · 灰 无有效采样'
 
 export interface PingBucket {
   start: number
@@ -64,7 +64,7 @@ export function latencyTier(value: number | null | undefined, timeout = false): 
       : { tone: 'unknown', rank: -1, label: '暂无采样', range: '暂无有效采样' }
   }
   if (rounded <= 90) return { tone: 'green', rank: 0, label: '低延迟', range: '0–90 ms' }
-  if (rounded <= 180) return { tone: 'yellow', rank: 1, label: '延迟偏高', range: '91–180 ms' }
+  if (rounded <= 180) return { tone: 'lime', rank: 1, label: '延迟偏高', range: '91–180 ms' }
   if (rounded <= 260) return { tone: 'orange', rank: 2, label: '高延迟', range: '181–260 ms' }
   return { tone: 'red', rank: 3, label: '很高延迟', range: '261 ms 及以上' }
 }

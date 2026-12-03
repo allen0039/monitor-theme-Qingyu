@@ -469,7 +469,7 @@ body { min-width: 0; }
 .dark .ping-panel .ping-text-slow { color: #fb923c; }
 .dark .ping-panel .ping-text-bad { color: #f87171; }
 .ping-panel .latency-text-green,
-.ping-panel .latency-text-yellow,
+.ping-panel .latency-text-lime,
 .ping-panel .latency-text-orange,
 .ping-panel .latency-text-red { font-weight: 650; }
 .node-card .ping-panels { gap: 10px; container-type: inline-size; }

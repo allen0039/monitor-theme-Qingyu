@@ -108,7 +108,7 @@ describe('原版式网络摘要', () => {
     expect(pingTone(1.5, 'loss')).toBe('slow')
     expect(pingTone(2, 'loss')).toBe('bad')
     expect(pingTone(75, 'latency')).toBe('green')
-    expect(pingTone(135, 'latency')).toBe('yellow')
+    expect(pingTone(135, 'latency')).toBe('lime')
     expect(pingTone(200, 'latency')).toBe('orange')
     expect(pingTone(270, 'latency')).toBe('red')
 
@@ -190,11 +190,11 @@ describe('统一延迟分档与状态展示', () => {
     [0, 0, 'green', '低延迟'],
     [90, 90, 'green', '低延迟'],
     [90.49, 90, 'green', '低延迟'],
-    [90.5, 91, 'yellow', '延迟偏高'],
-    [91, 91, 'yellow', '延迟偏高'],
-    [156, 156, 'yellow', '延迟偏高'],
-    [180, 180, 'yellow', '延迟偏高'],
-    [180.49, 180, 'yellow', '延迟偏高'],
+    [90.5, 91, 'lime', '延迟偏高'],
+    [91, 91, 'lime', '延迟偏高'],
+    [156, 156, 'lime', '延迟偏高'],
+    [180, 180, 'lime', '延迟偏高'],
+    [180.49, 180, 'lime', '延迟偏高'],
     [180.5, 181, 'orange', '高延迟'],
     [181, 181, 'orange', '高延迟'],
     [260, 260, 'orange', '高延迟'],
@@ -219,7 +219,7 @@ describe('统一延迟分档与状态展示', () => {
     expect(latencyLabel(null, false)).toBe('—')
     expect(latencyTier(null, false)).toMatchObject({ tone: 'unknown', label: '暂无采样' })
 
-    // 原始均值 90.533... -> 取整后为 91 ms（黄色），不能按样本预先取整
+    // 原始均值 90.533... -> 取整后为 91 ms（浅绿），不能按样本预先取整
     const [network] = parsePing({
       probes: { 1: '电信' },
       ping: [
@@ -232,7 +232,7 @@ describe('统一延迟分档与状态展示', () => {
     const avg = networkLatency(network!)
     expect(avg).toBeCloseTo(90.5333, 3)
     expect(latencyLabel(avg)).toBe('91 ms')
-    expect(latencyTone(avg)).toBe('yellow')
+    expect(latencyTone(avg)).toBe('lime')
 
     const [warnNet] = parsePing({ ping: [{ task_id: 1, ts: 60, latency: 260.49 }], loss: { 1: 0 } })
     const [alertNet] = parsePing({ ping: [{ task_id: 1, ts: 60, latency: 260.5 }], loss: { 1: 0 } })
@@ -240,7 +240,7 @@ describe('统一延迟分档与状态展示', () => {
     expect(networkTone(alertNet!)).toBe('alert')
   })
 
-  it('同一个 156 ms 在首页摘要、首页明细、分段条和趋势图悬停均显示黄色档，平滑不改悬停原始读数', async () => {
+  it('同一个 156 ms 在首页摘要、首页明细、分段条和趋势图悬停均显示浅绿档，平滑不改悬停原始读数', async () => {
     vi.stubGlobal('document', { hidden: false })
     try {
       const node = normalizeNodes([{
@@ -259,8 +259,8 @@ describe('统一延迟分档与状态展示', () => {
       }))
 
       const summaryHtml = await renderToString(createSSRApp(PingPanel, { node, details: false, config: defaultConfig() }))
-      expect(summaryHtml).toContain('latency-text-yellow')
-      expect(summaryHtml).toContain('latency-bar-yellow')
+      expect(summaryHtml).toContain('latency-text-lime')
+      expect(summaryHtml).toContain('latency-bar-lime')
       expect(summaryHtml).toContain('>156<!---->')
       expect(summaryHtml).toContain('title="电信"')
       expect(summaryHtml).not.toContain('延迟分档：')
@@ -268,8 +268,8 @@ describe('统一延迟分档与状态展示', () => {
       expect(summaryHtml).toContain('延迟偏高')
 
       const detailHtml = await renderToString(createSSRApp(PingPanel, { node, details: true, config: defaultConfig() }))
-      expect(detailHtml).toContain('latency-text-yellow')
-      expect(detailHtml).toContain('latency-bar-yellow')
+      expect(detailHtml).toContain('latency-text-lime')
+      expect(detailHtml).toContain('latency-bar-lime')
       expect(detailHtml).toContain('156 ms')
       expect(detailHtml).not.toContain('延迟分档：')
 
@@ -299,8 +299,8 @@ describe('统一延迟分档与状态展示', () => {
       }))
       for (const chartHtml of [rawChart, smoothChart]) {
         expect(chartHtml).toContain('color:#14aa86')
-        expect(chartHtml).toContain('latency-text-yellow')
-        expect(chartHtml).toContain('latency-badge-yellow')
+        expect(chartHtml).toContain('latency-text-lime')
+        expect(chartHtml).toContain('latency-badge-lime')
         expect(chartHtml).toContain('156 ms')
         expect(chartHtml).toContain('延迟偏高')
       }
@@ -322,7 +322,7 @@ describe('统一延迟分档与状态展示', () => {
       }))
       expect(boundaryChart).toContain('latency-text-green')
       expect(boundaryChart).toContain('90 ms')
-      expect(boundaryChart).toContain('latency-text-yellow')
+      expect(boundaryChart).toContain('latency-text-lime')
       expect(boundaryChart).toContain('91 ms')
       expect(boundaryChart).toContain('latency-badge-red')
       expect(boundaryChart).toContain('超时')
@@ -340,7 +340,7 @@ describe('统一延迟分档与状态展示', () => {
     ], 1)[0]!
     expect(elevated.latency).toBe(156)
     expect(elevated.peak).toBe(290)
-    expect(bucketLatencyTone(elevated)).toBe('yellow')
+    expect(bucketLatencyTone(elevated)).toBe('lime')
     expect(bucketPeakElevated(elevated)).toBe(true)
     expect(latencyTone(elevated.peak)).toBe('red')
     const elevatedTip = formatQualityBucketTooltip(elevated, '电信')
@@ -354,7 +354,7 @@ describe('统一延迟分档与状态展示', () => {
       { ts: 60, task_id: 1, latency: 137, loss: 0 },
       { ts: 61, task_id: 1, latency: 175, loss: 0 },
     ], 1)[0]!
-    expect(bucketLatencyTone(sameTierPeak)).toBe('yellow')
+    expect(bucketLatencyTone(sameTierPeak)).toBe('lime')
     expect(bucketPeakElevated(sameTierPeak)).toBe(false)
 
     const partial = qualityBuckets([
@@ -420,7 +420,7 @@ describe('统一延迟分档与状态展示', () => {
     const [bucket] = qualityBuckets(network!.rows, 1)
 
     expect(bucket).toMatchObject({ latency: 156, peak: 290, successCount: 2, timeoutCount: 1 })
-    expect(bucketLatencyTone(bucket!)).toBe('yellow')
+    expect(bucketLatencyTone(bucket!)).toBe('lime')
     expect(bucketPeakElevated(bucket!)).toBe(true)
     expect(formatQualityBucketTooltip(bucket!)).toContain('峰值：290 ms')
     expect(historyBuckets(network!.rows).map(segment => segment.peak)).toEqual([290, 156, null])

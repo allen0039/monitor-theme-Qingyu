@@ -150,12 +150,12 @@ describe('地球访客连线', () => {
     expect(fullHtml).toContain('70ms')
     expect(fullHtml).toContain('200ms')
     expect(fullHtml).toContain('latency-badge-orange')
-    expect(fullHtml).toContain('latency-pill-yellow')
-    expect(fullHtml).toContain('latency-text-yellow')
+    expect(fullHtml).toContain('latency-pill-lime')
+    expect(fullHtml).toContain('latency-text-lime')
     expect(fullHtml).not.toContain('latency-badge-unknown geo-region-latency')
   })
 
-  it('地区 5 台在线仅 3 台有延迟读数时按 3 台求均值并显示 3/5 覆盖，无读数地区显示灰色占位，156 ms 与首页详情同为黄色', async () => {
+  it('地区 5 台在线仅 3 台有延迟读数时按 3 台求均值并显示 3/5 覆盖，无读数地区显示灰色占位，156 ms 与首页详情同为浅绿', async () => {
     const metrics = { cpu: 1, load: [0, 0, 0], mem_total: 1, mem_used: 0, disk_total: 1, disk_used: 0, net_tx: 1024, net_rx: 2048, uptime: 10 }
     const nodes = normalizeNodes([
       { id: 201, name: '日本 1', country: 'JP', group: '亚太', online: true, metrics },
@@ -175,13 +175,13 @@ describe('地球访客连线', () => {
 
     const asiaNodes = nodes.filter(n => n.group === '亚太')
     const html = await renderToString(createSSRApp(GeoMap, { nodes: asiaNodes, showLabels: true, pingEnabled: true }))
-    // 顶部统计当前分组（亚太）：6 台在线，3 台有读数，均值 (100+140+228)/3 = 156 ms（黄色）
-    expect(html).toContain('latency-pill-yellow')
-    expect(html).toContain('latency-text-yellow')
+    // 顶部统计当前分组（亚太）：6 台在线，3 台有读数，均值 (100+140+228)/3 = 156 ms（浅绿）
+    expect(html).toContain('latency-pill-lime')
+    expect(html).toContain('latency-text-lime')
     expect(html).toContain('156 ms')
     expect(html).toContain('6 台在线，3 台有延迟读数（3/6）')
-    // 日本地区：5 台在线，3 台有延迟读数，均值 156ms（黄色）
-    expect(html).toContain('latency-badge-yellow')
+    // 日本地区：5 台在线，3 台有延迟读数，均值 156ms（浅绿）
+    expect(html).toContain('latency-badge-lime')
     expect(html).toContain('156ms')
     expect(html).toContain('5 台在线，3 台有延迟读数（3/5）')
     expect(html).not.toContain('延迟分档：')
@@ -196,8 +196,8 @@ describe('地球访客连线', () => {
 
   it.each([
     [90.49, '90', 'green'],
-    [90.5, '91', 'yellow'],
-    [180.49, '180', 'yellow'],
+    [90.5, '91', 'lime'],
+    [180.49, '180', 'lime'],
     [180.5, '181', 'orange'],
     [260.49, '260', 'orange'],
     [260.5, '261', 'red'],

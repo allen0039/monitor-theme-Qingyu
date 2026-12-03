@@ -30,10 +30,41 @@ try{
     return r.result.value
   }
   async function untilJS(expression){for(let i=0;i<110;i++){if(await evalJS(expression))return; await wait(100)} throw Error('Page waiting timed out: '+expression + ' :: ' + JSON.stringify(await evalJS("({url:location.href,body:document.body?.innerText.slice(0,700),html:document.querySelector('#app')?.innerHTML.slice(0,400)})")))}
+  async function checkLatencyPalette(scope, label) {
+    const selectors = ['green', 'lime'].map(tone => `${scope} .latency-text-${tone}`)
+    await untilJS(`${JSON.stringify(selectors)}.every(selector => document.querySelector(selector))`)
+    const readings = await evalJS(`(${JSON.stringify(selectors)}).map(selector => {
+      const element = document.querySelector(selector)
+      const layers = []
+      for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+        layers.push(getComputedStyle(ancestor).backgroundColor)
+      }
+      const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+      const luminance = () => [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).reduce((sum, channel, index) => {
+        const value = channel / 255
+        return sum + [0.2126, 0.7152, 0.0722][index] * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+      }, 0)
+      for (const layer of ['white', ...layers.reverse()]) {
+        context.fillStyle = layer
+        context.fillRect(0, 0, 1, 1)
+      }
+      const background = luminance()
+      const color = getComputedStyle(element).color
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      const values = [background, luminance()]
+      return { color, contrast: (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05) }
+    })`)
+    if (readings[0].color === readings[1].color || readings.some(({ contrast }) => contrast < 4.5)) {
+      throw Error('Latency palette failed on ' + label + ': ' + JSON.stringify(readings))
+    }
+    return { label, readings }
+  }
   await command('Page.enable')
   await command('Runtime.enable')
   await command('Page.navigate',{url:'http://127.0.0.1:4179/#/node/1'})
   await untilJS("!!document.querySelector('.node-detail-page') && !!document.querySelector('.detail-ping-networks')")
+  const latencyPalettes = [await checkLatencyPalette('.ping-quality-metrics', 'light detail')]
   await wait(700)
   // Smooth switch changes only the ping-chart geometry; reload retains the choice.
   await evalJS("document.querySelector('.ping-more-menu') || document.querySelector('.ping-more-button')?.click()")
@@ -203,6 +234,7 @@ try{
     await evalJS(`localStorage.setItem('qingyu.preferences', JSON.stringify({theme:'${theme}'}))`)
     await command('Page.navigate', { url: 'http://127.0.0.1:4179/?map-layout=' + theme })
     await untilJS(`document.querySelectorAll('.geo-region-row').length === 10 && document.documentElement.classList.contains('dark') === ${theme === 'dark'}`)
+    latencyPalettes.push(await checkLatencyPalette('.ping-summary-values', theme + ' home'))
     for (const width of [320, 390, 640, 641, 767, 768, 1024, 1380, 1880]) {
       await command('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 641 })
       await untilJS('innerWidth === ' + width)
@@ -278,10 +310,11 @@ try{
   await evalJS("localStorage.setItem('qingyu.preferences', JSON.stringify({theme:'dark', display:{show_node_metadata:false, show_traffic:false}}))")
   await command('Page.navigate',{url:'http://127.0.0.1:4179/?metadata-hidden=1#/node/1'})
   await untilJS("document.querySelector('.detail-kpi-badge')?.textContent === '实时' && document.documentElement.classList.contains('dark')")
+  latencyPalettes.push(await checkLatencyPalette('.ping-quality-metrics', 'dark detail'))
   if (await evalJS("!!document.querySelector('.detail-traffic-quota') || document.querySelector('.detail-bottom-grid').innerText.includes('CPU 核心')")) {
     throw Error('Detail still shows hidden node metadata or traffic quota')
   }
-  console.log(JSON.stringify({passed:true,initial,desktopAxes,wideAxes,mobileAxes,navigated,mobile,mobileCards,cardsBefore,mapLayouts},null,2))
+  console.log(JSON.stringify({passed:true,initial,desktopAxes,wideAxes,mobileAxes,navigated,mobile,mobileCards,cardsBefore,mapLayouts,latencyPalettes},null,2))
   ws.close()
 } catch(error){console.error(error);process.exitCode=1}
 finally {processChrome.kill('SIGKILL'); closeVite()}
