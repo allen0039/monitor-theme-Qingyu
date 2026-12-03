@@ -30,8 +30,8 @@ try{
     return r.result.value
   }
   async function untilJS(expression){for(let i=0;i<110;i++){if(await evalJS(expression))return; await wait(100)} throw Error('Page waiting timed out: '+expression + ' :: ' + JSON.stringify(await evalJS("({url:location.href,body:document.body?.innerText.slice(0,700),html:document.querySelector('#app')?.innerHTML.slice(0,400)})")))}
-  async function checkLatencyPalette(scope, label) {
-    const selectors = ['green', 'lime'].map(tone => `${scope} .latency-text-${tone}`)
+  const latencyTextSelectors = scope => ['green', 'lime'].map(tone => `${scope} .latency-text-${tone}`)
+  async function checkLatencyPalette(selectors, label) {
     await untilJS(`${JSON.stringify(selectors)}.every(selector => document.querySelector(selector))`)
     const readings = await evalJS(`(${JSON.stringify(selectors)}).map(selector => {
       const element = document.querySelector(selector)
@@ -55,16 +55,21 @@ try{
       const values = [background, luminance()]
       return { color, contrast: (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05) }
     })`)
-    if (readings[0].color === readings[1].color || readings.some(({ contrast }) => contrast < 4.5)) {
+    if (readings.some(({ contrast }) => contrast < 4.5)) {
       throw Error('Latency palette failed on ' + label + ': ' + JSON.stringify(readings))
     }
     return { label, readings }
+  }
+  async function checkLatencyTiers(scope, label) {
+    const result = await checkLatencyPalette(latencyTextSelectors(scope), label)
+    if (result.readings[0].color === result.readings[1].color) throw Error('Latency tiers share a text color on ' + label)
+    return result
   }
   await command('Page.enable')
   await command('Runtime.enable')
   await command('Page.navigate',{url:'http://127.0.0.1:4179/#/node/1'})
   await untilJS("!!document.querySelector('.node-detail-page') && !!document.querySelector('.detail-ping-networks')")
-  const latencyPalettes = [await checkLatencyPalette('.ping-quality-metrics', 'light detail')]
+  const latencyPalettes = [await checkLatencyTiers('.ping-quality-metrics', 'light detail')]
   await wait(700)
   // Smooth switch changes only the ping-chart geometry; reload retains the choice.
   await evalJS("document.querySelector('.ping-more-menu') || document.querySelector('.ping-more-button')?.click()")
@@ -234,7 +239,11 @@ try{
     await evalJS(`localStorage.setItem('qingyu.preferences', JSON.stringify({theme:'${theme}'}))`)
     await command('Page.navigate', { url: 'http://127.0.0.1:4179/?map-layout=' + theme })
     await untilJS(`document.querySelectorAll('.geo-region-row').length === 10 && document.documentElement.classList.contains('dark') === ${theme === 'dark'}`)
-    latencyPalettes.push(await checkLatencyPalette('.ping-summary-values', theme + ' home'))
+    latencyPalettes.push(await checkLatencyTiers('.ping-summary-values', theme + ' home'))
+    latencyPalettes.push(await checkLatencyPalette([
+      '.geo-stat-latency.latency-pill-green .latency-text-green',
+      '.geo-region-latency.latency-badge-green',
+    ], theme + ' map'))
     for (const width of [320, 390, 640, 641, 767, 768, 1024, 1380, 1880]) {
       await command('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 641 })
       await untilJS('innerWidth === ' + width)
@@ -310,7 +319,7 @@ try{
   await evalJS("localStorage.setItem('qingyu.preferences', JSON.stringify({theme:'dark', display:{show_node_metadata:false, show_traffic:false}}))")
   await command('Page.navigate',{url:'http://127.0.0.1:4179/?metadata-hidden=1#/node/1'})
   await untilJS("document.querySelector('.detail-kpi-badge')?.textContent === '实时' && document.documentElement.classList.contains('dark')")
-  latencyPalettes.push(await checkLatencyPalette('.ping-quality-metrics', 'dark detail'))
+  latencyPalettes.push(await checkLatencyTiers('.ping-quality-metrics', 'dark detail'))
   if (await evalJS("!!document.querySelector('.detail-traffic-quota') || document.querySelector('.detail-bottom-grid').innerText.includes('CPU 核心')")) {
     throw Error('Detail still shows hidden node metadata or traffic quota')
   }

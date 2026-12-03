@@ -6,7 +6,7 @@ Qingyu 是 [Monitor](https://github.com/monitor-probe/monitor) 的翡翠绿主�
 
 ![Qingyu 首页：点状地图、流量总览和节点卡片](preview.webp)
 
-预览图使用 Monitor 官方示例数据，访客地区为模拟结果。当前最新版本为 **v0.2.48**。
+预览图使用 Monitor 官方示例数据，访客地区为模拟结果。当前最新版本为 **v0.2.49**。
 
 ## 安装
 
