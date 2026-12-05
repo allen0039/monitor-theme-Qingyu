@@ -117,7 +117,7 @@ describe('地球访客连线', () => {
     expect(eightHtml).not.toContain('geo-more-btn')
   })
 
-  it('开启延迟监控后直接复用卡片缓存展示全局与分地区平均延迟，未缓存地区保持占位', async () => {
+  it('开启延迟监控后仅在该地区与分组全部可采在线节点完成采集时展示平均延迟，未齐前保持占位并提示采集进度', async () => {
     const metrics = { cpu: 1, load: [0, 0, 0], mem_total: 1, mem_used: 0, disk_total: 1, disk_used: 0, net_tx: 1024, net_rx: 2048, uptime: 10 }
     const nodes = normalizeNodes([
       { id: 101, name: '日本 1', country: 'JP', online: true, metrics },
@@ -130,18 +130,28 @@ describe('地球访客连线', () => {
     const coldHtml = await renderToString(createSSRApp(GeoMap, { nodes, showLabels: true, pingEnabled: true }))
     expect(coldHtml).toContain('平均延迟')
     expect(coldHtml).toContain('latency-badge-unknown geo-region-latency')
+    expect(coldHtml).toContain('正在采集延迟（已完成 0/3 台，共 4 台在线）')
+    expect(coldHtml).toContain('正在采集延迟（已完成 0/2 台，共 3 台在线）')
     expect(coldHtml).not.toMatch(/\d+ms/)
 
     seedPingCacheForTest(101, parsePing({ probes: { 1: '电信' }, ping: [{ task_id: 1, ts: 60, latency: 60 }], loss: { 1: 0 } }))
+    const partialHtml = await renderToString(createSSRApp(GeoMap, { nodes, showLabels: true, pingEnabled: true }))
+    expect(partialHtml).toContain('正在采集延迟（已完成 1/2 台，共 3 台在线）')
+    expect(partialHtml).not.toContain('60ms')
+    expect(partialHtml).not.toContain('latency-badge-green')
+
     seedPingCacheForTest(102, parsePing({ probes: { 1: '电信' }, ping: [{ task_id: 1, ts: 60, latency: 80 }], loss: { 1: 0 } }))
     for (const id of [104, 105]) {
       seedPingCacheForTest(id, parsePing({ ping: [{ task_id: 1, ts: 60, latency: 500 }] }))
     }
     const warmHtml = await renderToString(createSSRApp(GeoMap, { nodes, showLabels: true, pingEnabled: true }))
-    expect(warmHtml).toContain('70 ms')
     expect(warmHtml).toContain('70ms')
     expect(warmHtml).toContain('latency-badge-green geo-region-latency')
     expect(warmHtml).toContain('latency-badge-unknown geo-region-latency')
+    expect(warmHtml).toContain('latency-pill-unknown')
+    expect(warmHtml).toContain('正在采集延迟（已完成 2/3 台，共 4 台在线）')
+    expect(warmHtml).toContain('平均延迟 <strong class="latency-text-unknown">—</strong>')
+    expect(warmHtml).not.toContain('当前分组平均延迟 70 ms')
     expect(warmHtml).not.toContain('500ms')
 
     seedPingCacheForTest(103, parsePing({ ping: [{ task_id: 1, ts: 60, latency: 200 }] }))
@@ -155,13 +165,13 @@ describe('地球访客连线', () => {
     expect(fullHtml).not.toContain('latency-badge-unknown geo-region-latency')
   })
 
-  it('地区 5 台在线仅 3 台有延迟读数时按 3 台求均值并显示 3/5 覆盖，无读数地区显示灰色占位，156 ms 与首页详情同为浅绿', async () => {
+  it('地区 5 台在线仅 3 台有延迟读数且均已采完时按 3 台求均值并显示 3/5 覆盖，未采完地区不拖出半截全局均值', async () => {
     const metrics = { cpu: 1, load: [0, 0, 0], mem_total: 1, mem_used: 0, disk_total: 1, disk_used: 0, net_tx: 1024, net_rx: 2048, uptime: 10 }
     const nodes = normalizeNodes([
       { id: 201, name: '日本 1', country: 'JP', group: '亚太', online: true, metrics },
       { id: 202, name: '日本 2', country: 'JP', group: '亚太', online: true, metrics },
       { id: 203, name: '日本 3', country: 'JP', group: '亚太', online: true, metrics },
-      { id: 204, name: '日本 4', country: 'JP', group: '亚太', online: true, metrics }, // 全超时，无可用读数
+      { id: 204, name: '日本 4', country: 'JP', group: '亚太', online: true, metrics }, // 全超时，无可用读数但已采完
       { id: 205, name: '日本 5', country: 'JP', group: '亚太', online: true }, // 等待指标上报
       { id: 206, name: '日本 6', country: 'JP', group: '亚太', online: false }, // 离线
       { id: 207, name: '新加坡 1', country: 'SG', group: '亚太', online: true, metrics },
@@ -174,8 +184,16 @@ describe('地球访客连线', () => {
     seedPingCacheForTest(208, parsePing({ ping: [{ task_id: 1, ts: 60, latency: 300 }] }))
 
     const asiaNodes = nodes.filter(n => n.group === '亚太')
+    const partialAsiaHtml = await renderToString(createSSRApp(GeoMap, { nodes: asiaNodes, showLabels: true, pingEnabled: true }))
+    // 日本 4/4 可采节点已全部完成 -> 显示 156ms；新加坡 0/1 尚未采完 -> 顶部当前分组保持占位并提示 4/5
+    expect(partialAsiaHtml).toContain('latency-badge-lime')
+    expect(partialAsiaHtml).toContain('156ms')
+    expect(partialAsiaHtml).toContain('latency-pill-unknown')
+    expect(partialAsiaHtml).toContain('正在采集延迟（已完成 4/5 台，共 6 台在线）')
+
+    seedPingCacheForTest(207, parsePing({ probes: {}, ping: [], loss: {} }))
     const html = await renderToString(createSSRApp(GeoMap, { nodes: asiaNodes, showLabels: true, pingEnabled: true }))
-    // 顶部统计当前分组（亚太）：6 台在线，3 台有读数，均值 (100+140+228)/3 = 156 ms（浅绿）
+    // 顶部统计当前分组（亚太）：5/5 已采完，6 台在线中 3 台有读数，均值 (100+140+228)/3 = 156 ms（浅绿）
     expect(html).toContain('latency-pill-lime')
     expect(html).toContain('latency-text-lime')
     expect(html).toContain('156 ms')

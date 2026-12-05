@@ -6,7 +6,7 @@ import worldCountryIndex from '../assets/world-map-countries.json'
 import { clustersOf, layoutMapMarkers, MAP_VIEWBOX, sortClusters, type RegionCluster } from '../lib/geo'
 import { flagUrl } from '../lib/assets'
 import { bytes, formatBytes } from '../lib/format'
-import { summarizeNodesLatency } from '../lib/ping'
+import { summarizeNodesLatency, usePingPrefetch } from '../lib/ping'
 import { latencyLabel, latencyTier, latencyTone } from '../lib/ping-display'
 
 const props = withDefaults(defineProps<{
@@ -55,13 +55,17 @@ const hoveredPath = computed(() => {
 
 const onlineNodeCount = computed(() => props.nodes.filter(node => node.online).length)
 const eligibleNodeIds = computed(() => new Set(props.nodes.filter(node => node.online && node.metrics !== null).map(node => node.id)))
+const emptyLatencySummary = { avg: null, sampled: 0, settled: 0, total: 0, complete: false }
 const globalLatency = computed(() => props.pingEnabled
   ? summarizeNodesLatency([...eligibleNodeIds.value], props.pingTasks, props.pingMaxLines)
-  : { avg: null, sampled: 0 })
+  : emptyLatencySummary)
 const globalLatencyTone = computed(() => latencyTone(globalLatency.value.avg))
 const globalLatencyTitle = computed(() => {
   const online = onlineNodeCount.value
-  const { avg, sampled } = globalLatency.value
+  const { avg, sampled, settled, total, complete } = globalLatency.value
+  if (total > 0 && !complete) {
+    return `当前分组平均延迟 — · 正在采集延迟（已完成 ${settled}/${total} 台，共 ${online} 台在线）`
+  }
   const coverage = online > 0 ? `${online} 台在线，${sampled} 台有延迟读数（${sampled}/${online}）` : '暂无在线节点'
   if (avg === null) {
     return `当前分组平均延迟 — · ${coverage}`
@@ -74,11 +78,16 @@ const regionLatencies = computed(() => new Map(clusters.value.map(cluster => [
   cluster.code,
   props.pingEnabled && cluster.online > 0
     ? summarizeNodesLatency(cluster.nodeIds.filter(id => eligibleNodeIds.value.has(id)), props.pingTasks, props.pingMaxLines)
-    : { avg: null, sampled: 0 },
+    : emptyLatencySummary,
 ])))
 
+usePingPrefetch(
+  () => clusters.value.map(cluster => cluster.nodeIds.filter(id => eligibleNodeIds.value.has(id))),
+  () => props.pingEnabled,
+)
+
 function regionLatencySummary(code: string) {
-  return regionLatencies.value.get(code) ?? { avg: null, sampled: 0 }
+  return regionLatencies.value.get(code) ?? emptyLatencySummary
 }
 
 function regionLatencyTone(code: string) {
@@ -90,7 +99,10 @@ function regionLatencyText(code: string): string {
 }
 
 function regionLatencyTitle(cluster: RegionCluster): string {
-  const { avg, sampled } = regionLatencySummary(cluster.code)
+  const { avg, sampled, settled, total, complete } = regionLatencySummary(cluster.code)
+  if (total > 0 && !complete) {
+    return `${cluster.name} · 平均延迟 — · 正在采集延迟（已完成 ${settled}/${total} 台，共 ${cluster.online} 台在线）`
+  }
   const coverage = cluster.online > 0 ? `${cluster.online} 台在线，${sampled} 台有延迟读数（${sampled}/${cluster.online}）` : '暂无在线节点'
   if (avg === null) {
     return `${cluster.name} · 平均延迟 — · ${coverage}`
@@ -99,11 +111,19 @@ function regionLatencyTitle(cluster: RegionCluster): string {
   return `${cluster.name} · 平均延迟 ${latencyLabel(avg, false)}（${tier.label}）· ${coverage}`
 }
 
+function regionCoverageText(cluster: RegionCluster): string {
+  const { sampled, settled, total, complete } = regionLatencySummary(cluster.code)
+  if (total > 0 && !complete) return `采集中 ${settled}/${total} 台`
+  return `${sampled}/${cluster.online} 台`
+}
+
 function clusterTitle(cluster: RegionCluster): string {
-  const { avg, sampled } = regionLatencySummary(cluster.code)
+  const { avg, sampled, settled, total, complete } = regionLatencySummary(cluster.code)
   const coverage = cluster.online > 0 ? `（${cluster.online} 台在线，${sampled} 台有延迟读数，${sampled}/${cluster.online}）` : ''
   const latPart = props.pingEnabled
-    ? ` · 平均延迟 ${latencyLabel(avg, false)}${coverage}`
+    ? (total > 0 && !complete
+      ? ` · 平均延迟 —（正在采集延迟 ${settled}/${total}）`
+      : ` · 平均延迟 ${latencyLabel(avg, false)}${coverage}`)
     : ''
   return `${cluster.name} · ${cluster.online}/${cluster.total} 在线${latPart} · ↑ ${formatBytes(cluster.tx, true)} ↓ ${formatBytes(cluster.rx, true)}`
 }
@@ -248,7 +268,7 @@ function markerFill(cluster: RegionCluster): string {
               </div>
               <div v-if="pingEnabled && hoveredMarker.cluster.online > 0" class="geo-hover-cov">
                 <span>采样覆盖</span>
-                <span>{{ regionLatencySummary(hoveredMarker.cluster.code).sampled }}/{{ hoveredMarker.cluster.online }} 台</span>
+                <span>{{ regionCoverageText(hoveredMarker.cluster) }}</span>
               </div>
             </div>
           </div>
